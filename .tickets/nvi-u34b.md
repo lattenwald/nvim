@@ -11,7 +11,7 @@ tags: [ai, claudecode]
 ---
 # Move Claude Code into the TUI helpers (ai_helpers)
 
-Split AI integrations into two families: TUI tools via ai_helpers (Claude Code joining Codex, OpenCode, etc.) and ACP via agentic.nvim (lua/plugins/30-agentic.lua). Deferred until the ACP trial shows how the two families should divide the work.
+Split AI integrations into two families: TUI tools via ai_helpers (Claude Code joining Codex, OpenCode, etc.) and ACP via agentic.nvim (lua/plugins/30-agentic.lua, postponed and archived on branch `archive/acp`). Deferred until the ACP trial shows how the two families should divide the work.
 
 ## Design
 
@@ -51,7 +51,7 @@ After the trial, remove:
 - the claudecode.nvim spec (30-ai.lua) and its lazy-lock entry;
 - claudecode-only code in ai_helpers.lua: `sub`, `apply_sub`, `run_claude`, `claude_select_account`, `claude_toggle`, `kill_claude_terminal`, `route_send`, `smart_send_*`, `cc_bufnr`/`is_claudecode_visible`, and the "claude" case in `hide_agent_terminals`/`agent_for_buf`;
 - opencode's `OPENCODE_EDITOR_SSE_PORT = "1"` workaround, which only exists to dodge claudecode's lock files.
-Keep `M.claude_has_personal_config` (used by 30-agentic.lua).
+Keep `M.claude_has_personal_config` (used by 30-agentic.lua on `archive/acp`).
 
 ## Acceptance Criteria
 
