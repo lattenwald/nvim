@@ -13,6 +13,24 @@ local function preview_scroll(picker, up, lines)
     end)
 end
 
+local TERMINAL_ZOOM = { position = "float", width = 0.98, height = 0.98, border = "rounded" }
+
+-- Reopen, not reconfigure: snacks' win:update() only reconfigures floats
+local function terminal_zoom(term)
+    local restore = term.zoom_restore
+    term.zoom_restore = not restore and {} or nil
+    for k, zoomed in pairs(TERMINAL_ZOOM) do
+        if restore then
+            term.opts[k] = restore[k]
+        else
+            term.zoom_restore[k] = term.opts[k]
+            term.opts[k] = zoomed
+        end
+    end
+    term:hide()
+    term:show()
+end
+
 return {
     {
         "folke/snacks.nvim",
@@ -31,6 +49,11 @@ return {
             input = { enabled = true },
             terminal = {
                 enabled = true,
+                win = {
+                    keys = {
+                        term_zoom = { "<C-S-z>", terminal_zoom, mode = { "n", "t" }, desc = "Toggle terminal zoom" },
+                    },
+                },
                 keys = {
                     q = "hide",
                     gf = function(self)
@@ -136,7 +159,8 @@ return {
                     vim.api.nvim_create_autocmd("BufLeave", {
                         buffer = term.buf,
                         callback = vim.schedule_wrap(function()
-                            if term:valid() then
+                            -- Zoom's reopen fires BufLeave too
+                            if term:valid() and vim.api.nvim_get_current_win() ~= term.win then
                                 term:hide()
                             end
                         end),
