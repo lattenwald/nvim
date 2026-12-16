@@ -168,8 +168,13 @@ function M.setup()
     vim.o.title = true
     vim.o.titleold = ""
     local group = vim.api.nvim_create_augroup("WindowTitle", { clear = true })
-    vim.api.nvim_create_autocmd({ "DirChanged", "BufEnter", "BufWinEnter", "TermOpen", "BufModifiedSet" }, {
+    vim.api.nvim_create_autocmd({ "DirChanged", "BufEnter", "BufWinEnter", "TermOpen" }, {
         group = group,
+        callback = update_title,
+    })
+    vim.api.nvim_create_autocmd("OptionSet", {
+        group = group,
+        pattern = "modified",
         callback = update_title,
     })
     -- Deferred: the first run pulls in lyaml and parses projects.yaml, and no title is visible yet.
