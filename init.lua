@@ -21,6 +21,11 @@ vim.filetype.add({
         ["kamailio.cfg"] = "kamailio",
     },
 })
+vim.filetype.add({
+    extension = {
+        qnt = "quint",
+    },
+})
 local function in_helm_chart(ft)
     return function(path)
         if require("config.utils").find_project_root(path, { "Chart.yaml" }) then

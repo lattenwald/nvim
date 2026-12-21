@@ -6,6 +6,19 @@ return {
         build = ":TSUpdate",
         opts = {},
         config = function()
+            vim.api.nvim_create_autocmd("User", {
+                pattern = "TSUpdate",
+                callback = function()
+                    -- Not in nvim-treesitter; the release branch ships the generated parser
+                    require("nvim-treesitter.parsers").quint = {
+                        install_info = {
+                            url = "https://github.com/gruhn/tree-sitter-quint",
+                            branch = "release",
+                            queries = "queries",
+                        },
+                    }
+                end,
+            })
             vim.api.nvim_create_autocmd("FileType", {
                 pattern = "*",
                 callback = function(args)
