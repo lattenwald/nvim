@@ -111,6 +111,26 @@ return {
                 open_file_in_vertical_split = "<s-enter>",
                 open_file_in_tab = "<c-enter>",
             },
+
+            set_keymappings_function = function(yazi_buffer, config, context)
+                vim.keymap.set("t", "<a-g>", function()
+                    require("yazi.keybinding_helpers").select_current_file_and_close_yazi(config, {
+                        api = context.api,
+                        on_file_opened = function(file)
+                            local ext = vim.fn.fnamemodify(file, ":e"):lower()
+                            if ext == "duckdb" then
+                                vim.cmd.GripConnect("duckdb:" .. file)
+                            elseif vim.list_contains({ "db", "sqlite", "sqlite3" }, ext) then
+                                vim.cmd.GripConnect("sqlite:" .. file)
+                            elseif vim.list_contains({ "csv", "tsv", "parquet", "json", "ndjson", "jsonl", "xlsx", "orc", "arrow", "ipc" }, ext) then
+                                vim.cmd.Grip(file)
+                            else
+                                vim.cmd.edit(vim.fn.fnameescape(file))
+                            end
+                        end,
+                    })
+                end, { buffer = yazi_buffer, desc = "Open in dadbod-grip" })
+            end,
         },
     },
     {
