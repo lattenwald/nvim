@@ -330,18 +330,20 @@ local function visual_lines()
     return first, last
 end
 
--- Swap terminals inside one split: resizing makes agents redraw their whole screen
-local function swap_split(from, open)
+-- Swap terminals inside one window: resizing makes agents redraw their whole screen
+local function swap_window(from, open)
     local win = from.win
     local state = vim.w[win].snacks_win
     pcall(vim.api.nvim_del_augroup_by_id, from.augroup)
-    from.win, from.augroup = nil, nil
+    if from.backdrop then
+        from.backdrop:close()
+    end
+    from.win, from.augroup, from.backdrop = nil, nil, nil
     vim.api.nvim_set_current_win(win)
     local term = open()
     vim.w[win].snacks_win = state
-    term.opts.position = state.position
-    -- Snacks derives winfixwidth/winfixheight from the position a terminal is created with
-    term.opts.wo = vim.deepcopy(from.opts.wo)
+    -- snacks puts the terminal's own cmd in on_buf
+    term.opts = vim.tbl_extend("force", from.opts, { on_buf = term.opts.on_buf })
     term:update()
     return term
 end
@@ -372,8 +374,8 @@ local function create_terminal(helper_name, from)
     end
 
     local term
-    if from and term_opts.win.position then
-        term = swap_split(from, function()
+    if from then
+        term = swap_window(from, function()
             term_opts.win.position = "current"
             return Snacks.terminal.open(helper.cmd, term_opts)
         end)
@@ -414,16 +416,22 @@ local function switch_to(helper_name)
     local previous = vim.tbl_filter(function(name)
         return name ~= helper_name
     end, visible_helpers())
-    local from = previous[1] and M.terminal_instances[previous[1]]
-    if from and (from:is_floating() or not from:on_current_tab()) then
+    local term = M.terminal_instances[helper_name]
+    local running = is_running(helper_name)
+
+    local from = M.terminal_instances[previous[1] or get_prefs().last]
+    if from == term or (running and term:valid()) or (from and not from:buf_valid()) then
         from = nil
     end
+    if from and not (from:valid() and from:on_current_tab()) then
+        from:hide()
+        from:show()
+    end
 
-    local term = M.terminal_instances[helper_name]
-    if not is_running(helper_name) then
+    if not running then
         term = create_terminal(helper_name, from)
-    elseif from and not term:valid() and term.opts.position ~= "float" then
-        swap_split(from, function()
+    elseif from then
+        swap_window(from, function()
             term.opts.position = "current"
             return term:show()
         end)
@@ -504,8 +512,10 @@ function M.toggle_terminal(helper_name)
 end
 
 -- Claude Code format: @file#L1 or @file#L1-5
-function M.send_selection()
-    local start_line, end_line = visual_lines()
+function M.send_selection(start_line, end_line)
+    if not start_line then
+        start_line, end_line = visual_lines()
+    end
     local range = start_line == end_line and start_line or (start_line .. "-" .. end_line)
     send_to_terminal(function(file)
         return "@" .. file .. "#L" .. range .. " "
@@ -565,7 +575,13 @@ function M.setup(opts)
         desc = "Toggle AI helper terminal",
     })
 
-    vim.api.nvim_create_user_command("AIHelperSend", M.send_selection, { desc = "Send selection to AI helper", range = true })
+    vim.api.nvim_create_user_command("AIHelperSend", function(cmd_opts)
+        if cmd_opts.range > 0 then
+            M.send_selection(cmd_opts.line1, cmd_opts.line2)
+        else
+            M.send_selection()
+        end
+    end, { desc = "Send selection to AI helper", range = true })
 
     vim.api.nvim_create_user_command("AIHelperSendBuffer", M.send_buffer, { desc = "Send current buffer to AI helper" })
 end

@@ -20,12 +20,13 @@ What changes on extraction:
 - Claude work/personal accounts, ~/.claude-personal and sync-personal-links.sh stay in this config, passed through setup({ helpers = ... }).
 - API keys from pass (ai_helper_env.yaml): a helper's env may be a function; this config's function calls pass.
 - The module name hardcoded in the winbar string (config.ai_helpers) becomes the plugin's.
+- Terminal zoom stays in 10-snacks.lua. It must keep its state in term.opts, which is what switching carries over.
 - Keymaps stay in 30-ai.lua; the plugin README suggests some.
 - title.lua only changes its require.
 - snacks.nvim stays a required dependency.
 
 Tests and CI from the start:
-- swap_split changes private snacks fields (win, augroup, vim.w.snacks_win), so a snacks update can break it. Test with dummy agents (cat): same window reused, size unchanged, one agent visible, the other still running.
+- swap_window changes private snacks fields (win, augroup, backdrop, opts, vim.w.snacks_win), so a snacks update can break it. Test with dummy agents (cat): same window reused, size and zoom unchanged, one agent visible, the other still running.
 - vim.ui.select falls back to the built-in prompt when no UI is attached, so menu tests need a pseudo-terminal.
 - Run CI against current snacks as well as on push.
 

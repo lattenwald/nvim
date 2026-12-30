@@ -17,13 +17,13 @@ local TERMINAL_ZOOM = { position = "float", width = 0.98, height = 0.98, border 
 
 -- Reopen, not reconfigure: snacks' win:update() only reconfigures floats
 local function terminal_zoom(term)
-    local restore = term.zoom_restore
-    term.zoom_restore = not restore and {} or nil
+    local restore = term.opts.zoom_restore
+    term.opts.zoom_restore = not restore and {} or nil
     for k, zoomed in pairs(TERMINAL_ZOOM) do
         if restore then
             term.opts[k] = restore[k]
         else
-            term.zoom_restore[k] = term.opts[k]
+            term.opts.zoom_restore[k] = term.opts[k]
             term.opts[k] = zoomed
         end
     end
