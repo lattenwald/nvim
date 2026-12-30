@@ -104,7 +104,8 @@ Plugins are organized by numbered prefixes for loading order and functionality:
 - `<leader>b` - Buffers
 
 ### AI Integration
-- `<C-.>`, `<leader>.`, `<leader>wt` - Hide AI terminals, or pick a helper to open
+- `<C-.>`, `<leader>.`, `<leader>wt` - Pick an AI helper to open or switch to; picking the visible one hides it
+- `<C-,>` - Next running AI helper (or click its tab)
 - `<C-S-.>` - Hide all AI terminals
 - `<leader>wh` - Enable, disable and reorder AI helpers
 - `<leader>wb` - Send current buffer to AI

@@ -17,6 +17,14 @@ return {
             { "<C-.>", "<cmd>AIHelperToggle<cr>", mode = { "n", "i", "v", "t" }, desc = "Toggle AI Terminal" },
             { "<leader>.", "<cmd>AIHelperToggle<cr>", mode = { "n", "v" }, desc = "Toggle AI Terminal" },
             {
+                "<C-,>",
+                function()
+                    require("config.ai_helpers").next_terminal()
+                end,
+                mode = { "n", "i", "v", "t" },
+                desc = "Next AI Terminal",
+            },
+            {
                 "<C-S-.>",
                 function()
                     require("config.ai_helpers").hide_all()

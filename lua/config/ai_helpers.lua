@@ -3,16 +3,20 @@ local M = {}
 local prefs_file = vim.fn.stdpath("data") .. "/ai_helpers.yaml"
 local prefs = nil
 
-local function get_prefs()
-    if not prefs then
-        local data = require("config.utils").load_yaml(prefs_file, true)
-        data = type(data) == "table" and data or {}
-        prefs = {
-            order = type(data.order) == "table" and data.order or {},
-            disabled = type(data.disabled) == "table" and data.disabled or {},
-            last = type(data.last) == "string" and data.last or nil,
-        }
+local function read_prefs()
+    local data = require("config.utils").load_yaml(prefs_file, true)
+    if type(data) ~= "table" then
+        return nil
     end
+    return {
+        order = type(data.order) == "table" and data.order or {},
+        disabled = type(data.disabled) == "table" and data.disabled or {},
+        last = type(data.last) == "string" and data.last or nil,
+    }
+end
+
+local function get_prefs()
+    prefs = prefs or read_prefs() or { order = {}, disabled = {} }
     return prefs
 end
 
@@ -175,19 +179,32 @@ end
 
 local function is_running(helper_name)
     local term = M.terminal_instances[helper_name]
-    return term ~= nil and term:buf_valid()
+    return term ~= nil and term:buf_valid() and not term.exited
+end
+
+local function running_helpers()
+    return vim.tbl_filter(is_running, M.ordered_helpers())
+end
+
+local function visible_helpers()
+    return vim.tbl_filter(function(name)
+        local term = M.terminal_instances[name]
+        return term ~= nil and term:valid()
+    end, M.ordered_helpers())
 end
 
 local function remember_last(helper_name)
-    local p = get_prefs()
-    if p.last ~= helper_name then
-        p.last = helper_name
+    if get_prefs().last ~= helper_name then
+        prefs = read_prefs() or prefs -- another nvim may have changed the file
+        prefs.last = helper_name
         save_prefs()
     end
 end
 
 local function pick_helper(on_choice)
-    local names = M.enabled_helpers()
+    local names = vim.tbl_filter(function(name)
+        return is_running(name) or (M.is_enabled(name) and M.is_available(name))
+    end, M.ordered_helpers())
     if #names == 0 then
         vim.notify("No AI helpers enabled. Use :AIHelperManage", vim.log.levels.WARN)
         return
@@ -196,7 +213,8 @@ local function pick_helper(on_choice)
         return on_choice(names[1])
     end
 
-    local last = get_prefs().last
+    local target = visible_helpers()[1] or get_prefs().last
+    local confirm_keys = { ["<C-.>"] = { "confirm", mode = { "n", "i" } } }
     vim.ui.select(names, {
         prompt = "AI Helper",
         format_item = function(name)
@@ -206,16 +224,16 @@ local function pick_helper(on_choice)
         snacks = {
             on_show = function(picker)
                 for i, name in ipairs(names) do
-                    if name == last then
+                    if name == target then
                         picker.list:set_target(i) -- snacks holds the target until row i exists
                         break
                     end
                 end
             end,
+            win = { input = { keys = confirm_keys }, list = { keys = confirm_keys } },
         },
     }, function(name)
         if name then
-            remember_last(name)
             on_choice(name)
         end
     end)
@@ -285,7 +303,6 @@ function M.manage_helpers()
             confirm = function(picker, item)
                 picker:close()
                 if item then
-                    remember_last(item.name)
                     vim.schedule(function()
                         M.toggle_terminal(item.name)
                     end)
@@ -313,10 +330,26 @@ local function visual_lines()
     return first, last
 end
 
--- A hidden terminal keeps its buffer but has no window, so reuse on buf_valid.
-local function get_or_create_terminal(helper_name)
-    if is_running(helper_name) then
-        return M.terminal_instances[helper_name], false
+-- Swap terminals inside one split: resizing makes agents redraw their whole screen
+local function swap_split(from, open)
+    local win = from.win
+    local state = vim.w[win].snacks_win
+    pcall(vim.api.nvim_del_augroup_by_id, from.augroup)
+    from.win, from.augroup = nil, nil
+    vim.api.nvim_set_current_win(win)
+    local term = open()
+    vim.w[win].snacks_win = state
+    term.opts.position = state.position
+    -- Snacks derives winfixwidth/winfixheight from the position a terminal is created with
+    term.opts.wo = vim.deepcopy(from.opts.wo)
+    term:update()
+    return term
+end
+
+local function create_terminal(helper_name, from)
+    local existing = M.terminal_instances[helper_name]
+    if existing then
+        existing:close()
     end
 
     local helper = M.helpers[helper_name]
@@ -324,58 +357,125 @@ local function get_or_create_terminal(helper_name)
         helper.before_spawn()
     end
 
-    local term_opts = { cwd = vim.fn.getcwd(), env = helper_env(helper_name) }
+    local term_opts = {
+        cwd = vim.fn.getcwd(),
+        env = helper_env(helper_name),
+        win = { wo = { winbar = "%{%v:lua.require'config.ai_helpers'.winbar()%}" } },
+    }
 
     if M.terminal_config.type == "split" then
         local pos = M.terminal_config.position
         local size = M.terminal_config.size
-        term_opts.win = {
-            position = pos,
-            width = (pos == "left" or pos == "right") and size or nil,
-            height = (pos == "top" or pos == "bottom") and size or nil,
-        }
+        term_opts.win.position = pos
+        term_opts.win.width = (pos == "left" or pos == "right") and size or nil
+        term_opts.win.height = (pos == "top" or pos == "bottom") and size or nil
     end
 
-    local term = Snacks.terminal(helper.cmd, term_opts)
+    local term
+    if from and term_opts.win.position then
+        term = swap_split(from, function()
+            term_opts.win.position = "current"
+            return Snacks.terminal.open(helper.cmd, term_opts)
+        end)
+    else
+        term = Snacks.terminal.open(helper.cmd, term_opts)
+    end
     M.terminal_instances[helper_name] = term
+    -- Not term:on(): snacks drops those handlers while the terminal is hidden
+    vim.api.nvim_create_autocmd("TermClose", {
+        buffer = term.buf,
+        callback = function(ev)
+            local status = vim.v.event.status
+            term.exited = true
+            vim.schedule(function()
+                if status == 0 then
+                    term:close()
+                elseif not term:valid() and term:buf_valid() then
+                    vim.notify(("%s exited with code %d, output: :sb %d"):format(helper.name, status, ev.buf), vim.log.levels.ERROR)
+                end
+                vim.cmd("redrawstatus!")
+            end)
+        end,
+    })
     term.ai_helper = helper_name
     -- Spawn cwd, kept for relative sends: nvim's cwd drifts via autochdir while the agent stays here
     term.ai_cwd = term_opts.cwd
 
-    return term, true
-end
-
-local function buf_visible(bufnr)
-    return bufnr ~= nil and #vim.fn.win_findbuf(bufnr) > 0
-end
-
-local function visible_helpers()
-    return vim.tbl_filter(function(name)
-        return is_running(name) and buf_visible(M.terminal_instances[name].buf)
-    end, M.ordered_helpers())
+    return term
 end
 
 function M.hide_all()
-    local hidden = 0
-    for _, term in ipairs(Snacks.terminal.list()) do
-        if term:valid() and M.get_helper_from_buffer(term.buf) then
-            term:hide()
-            hidden = hidden + 1
-        end
+    for _, name in ipairs(visible_helpers()) do
+        M.terminal_instances[name]:hide()
     end
-    return hidden
+end
+
+local function switch_to(helper_name)
+    local previous = vim.tbl_filter(function(name)
+        return name ~= helper_name
+    end, visible_helpers())
+    local from = previous[1] and M.terminal_instances[previous[1]]
+    if from and (from:is_floating() or not from:on_current_tab()) then
+        from = nil
+    end
+
+    local term = M.terminal_instances[helper_name]
+    if not is_running(helper_name) then
+        term = create_terminal(helper_name, from)
+    elseif from and not term:valid() and term.opts.position ~= "float" then
+        swap_split(from, function()
+            term.opts.position = "current"
+            return term:show()
+        end)
+    else
+        term:show()
+    end
+    for _, name in ipairs(previous) do
+        M.terminal_instances[name]:hide()
+    end
+    term:focus()
+    vim.cmd("startinsert")
+    remember_last(helper_name)
+    return term
+end
+
+function M.next_terminal()
+    local names = running_helpers()
+    if #names == 0 then
+        return M.toggle_terminal()
+    end
+    local current = visible_helpers()[1]
+    local idx = current and vim.fn.index(names, current) + 1 or 0
+    switch_to(names[idx % #names + 1])
+end
+
+function M.winbar()
+    local buf = vim.api.nvim_get_current_buf()
+    local tabs = {}
+    for i, name in ipairs(running_helpers()) do
+        local helper = M.helpers[name]
+        local hl = M.terminal_instances[name].buf == buf and "TabLineSel" or "TabLine"
+        tabs[i] = ("%%#%s#%%%d@v:lua.require'config.ai_helpers'.click_tab@ %s %s %%X"):format(hl, i, helper.icon, helper.name)
+    end
+    return table.concat(tabs) .. "%#TabLineFill#"
+end
+
+function M.click_tab(idx)
+    local name = running_helpers()[idx]
+    if name then
+        vim.schedule(function()
+            switch_to(name)
+        end)
+    end
 end
 
 -- The buffer path must be read before the picker or terminal takes focus.
 local function send_to_terminal(text)
     local abs = vim.fn.expand("%:p")
     local function send(helper_name)
-        local term = get_or_create_terminal(helper_name)
+        local term = switch_to(helper_name)
         local file = vim.fs.relpath(term.ai_cwd or vim.fn.getcwd(), abs) or abs
-        term:show()
         vim.api.nvim_chan_send(vim.b[term.buf].terminal_job_id, text(file))
-        term:focus()
-        vim.cmd("startinsert")
     end
 
     local visible = visible_helpers()
@@ -388,10 +488,7 @@ end
 
 function M.toggle_terminal(helper_name)
     if not helper_name then
-        if M.hide_all() == 0 then
-            pick_helper(M.toggle_terminal)
-        end
-        return
+        return pick_helper(M.toggle_terminal)
     end
 
     if not M.is_available(helper_name) then
@@ -399,10 +496,10 @@ function M.toggle_terminal(helper_name)
         return
     end
 
-    local term, created = get_or_create_terminal(helper_name)
-    -- Newly created terminals are already shown by Snacks.terminal()
-    if not created then
-        term:toggle()
+    if vim.list_contains(visible_helpers(), helper_name) then
+        M.terminal_instances[helper_name]:hide()
+    else
+        switch_to(helper_name)
     end
 end
 
