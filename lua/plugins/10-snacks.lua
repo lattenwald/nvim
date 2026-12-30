@@ -31,6 +31,19 @@ local function terminal_zoom(term)
     term:show()
 end
 
+local function unzoom_and_move(direction)
+    return function(term)
+        if term.opts.zoom_restore then
+            terminal_zoom(term)
+        end
+        vim.cmd.wincmd(direction)
+        -- snacks queues a startinsert on show
+        if vim.bo.buftype ~= "terminal" then
+            vim.cmd.stopinsert()
+        end
+    end
+end
+
 return {
     {
         "folke/snacks.nvim",
@@ -52,6 +65,10 @@ return {
                 win = {
                     keys = {
                         term_zoom = { "<C-S-z>", terminal_zoom, mode = { "n", "t" }, desc = "Toggle terminal zoom" },
+                        term_left = { "<M-left>", unzoom_and_move("h"), mode = { "n", "t" }, desc = "Go to left window" },
+                        term_right = { "<M-right>", unzoom_and_move("l"), mode = { "n", "t" }, desc = "Go to right window" },
+                        term_up = { "<M-up>", unzoom_and_move("k"), mode = { "n", "t" }, desc = "Go to top window" },
+                        term_down = { "<M-down>", unzoom_and_move("j"), mode = { "n", "t" }, desc = "Go to bottom window" },
                     },
                 },
                 keys = {
