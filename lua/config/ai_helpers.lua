@@ -53,8 +53,6 @@ M.helpers = {
         name = "OpenCode",
         cmd = "opencode",
         icon = "󱚟",
-        -- Dead port: otherwise opencode scans ~/.claude/ide/*.lock and joins claudecode.nvim's broadcasts
-        env = { OPENCODE_EDITOR_SSE_PORT = "1" },
     },
 }
 
@@ -357,12 +355,10 @@ local function visible_helpers()
     end, M.ordered_helpers())
 end
 
--- claudecode.nvim patches its terminal's :hide(), so Claude Code hides like a helper.
-local function hide_agent_terminals(include_claude)
+function M.hide_all()
     local hidden = 0
     for _, term in ipairs(Snacks.terminal.list()) do
-        local agent = term:valid() and M.agent_for_buf(term.buf)
-        if agent and (include_claude or agent ~= "claude") then
+        if term:valid() and M.get_helper_from_buffer(term.buf) then
             term:hide()
             hidden = hidden + 1
         end
@@ -392,7 +388,7 @@ end
 
 function M.toggle_terminal(helper_name)
     if not helper_name then
-        if hide_agent_terminals(false) == 0 then
+        if M.hide_all() == 0 then
             pick_helper(M.toggle_terminal)
         end
         return
@@ -437,25 +433,6 @@ function M.get_helper_from_buffer(bufnr)
     return nil
 end
 
--- Not require(): lazy.nvim's require hook would load claudecode.nvim and start its server.
-local function cc_bufnr()
-    local cc = package.loaded["claudecode.terminal"]
-    return cc and cc.get_active_terminal_bufnr() or nil
-end
-
-local function is_claudecode_visible()
-    return buf_visible(cc_bufnr())
-end
-
-function M.hide_all()
-    hide_agent_terminals(true)
-end
-
--- Which agent owns a buffer: helper name, "claude", or nil.
-function M.agent_for_buf(bufnr)
-    return M.get_helper_from_buffer(bufnr) or (cc_bufnr() == bufnr and "claude" or nil)
-end
-
 local ai_cmd_set = nil
 
 -- Binary names that mark an AI terminal we don't own: every helper command.
@@ -467,128 +444,6 @@ function M.ai_commands()
         end
     end
     return ai_cmd_set
-end
-
--- Delete the TermClose handler before closing, else closing kills the job and its exit -1 is logged as a crash.
--- Delete by id: the handler is in a snacks augroup, and a buffer-scoped nvim_clear_autocmds skips grouped autocmds.
-function M.kill_claude_terminal()
-    local ok, cc = pcall(require, "claudecode.terminal")
-    local bufnr = ok and cc.get_active_terminal_bufnr()
-    if not bufnr then
-        return false
-    end
-    for _, au in ipairs(vim.api.nvim_get_autocmds({ event = "TermClose", buffer = bufnr })) do
-        pcall(vim.api.nvim_del_autocmd, au.id)
-    end
-    cc.close()
-    return true
-end
-
--- Claude subscription (work/personal) switcher.
-local sub = {
-    current = nil,
-}
-
-local function apply_sub(choice)
-    if choice == "personal" and not M.claude_has_personal_config() then
-        vim.notify("Claude: config dir not found: " .. claude_personal_dir, vim.log.levels.ERROR)
-        return false
-    end
-    sub.current = choice
-    return true
-end
-
--- Set the override only around the spawn, clearing even on error, so it never persists on the global env for children to inherit.
-local function run_claude(cmd)
-    if sub.current == "personal" then
-        sync_personal_links()
-        vim.env.CLAUDE_CONFIG_DIR = claude_personal_dir
-    end
-    local ok, err = pcall(vim.cmd, cmd)
-    vim.env.CLAUDE_CONFIG_DIR = nil
-    if not ok then
-        error(err)
-    end
-end
-
-function M.claude_select_account(callback)
-    vim.ui.select({ "work", "personal" }, {
-        prompt = "Claude subscription:",
-        format_item = function(item)
-            return (item == sub.current and "● " or "○ ") .. item
-        end,
-    }, function(choice)
-        if not choice then
-            return
-        end
-        local prev = sub.current
-        if not apply_sub(choice) then
-            return
-        end
-        if prev and prev ~= choice then
-            local had_terminal = M.kill_claude_terminal()
-            vim.notify("Claude: " .. choice .. " (terminal restarted)", vim.log.levels.INFO)
-            if callback then
-                callback()
-            elseif had_terminal then
-                run_claude("ClaudeCode")
-            end
-        else
-            vim.notify("Claude: " .. choice, vim.log.levels.INFO)
-            if callback then
-                callback()
-            end
-        end
-    end)
-end
-
-function M.claude_toggle(cmd)
-    cmd = cmd or "ClaudeCode"
-    if sub.current or not M.claude_has_personal_config() then
-        run_claude(cmd)
-    else
-        M.claude_select_account(function()
-            run_claude(cmd)
-        end)
-    end
-end
-
-local function route_send(claude_action, helper_action)
-    local claude = is_claudecode_visible()
-    local helper = #visible_helpers() > 0
-    if claude and helper then
-        local options = {
-            { label = "Claude Code", action = claude_action },
-            { label = "AI Helper", action = helper_action },
-        }
-        vim.ui.select(options, {
-            prompt = "Send to:",
-            format_item = function(item)
-                return item.label
-            end,
-        }, function(choice)
-            if choice then
-                choice.action()
-            end
-        end)
-    elseif helper then
-        helper_action()
-    else
-        claude_action()
-    end
-end
-
-function M.smart_send_selection()
-    route_send(function()
-        -- Explicit range, not '<,'>: marks aren't set on the first lazy call, but visual_lines() reads live positions.
-        vim.cmd(string.format("%d,%dClaudeCodeSend", visual_lines()))
-    end, M.send_selection)
-end
-
-function M.smart_send_buffer()
-    route_send(function()
-        vim.cmd("ClaudeCodeAdd %")
-    end, M.send_buffer)
 end
 
 function M.setup(opts)

@@ -54,7 +54,7 @@ Plugins are organized by numbered prefixes for loading order and functionality:
 - **10-** Core plugins (theme, snacks)
 - **20-** Development tools (treesitter, which-key, yazi)
 - **25-** Git integration (fugitive, gitsigns, diffview)
-- **30-** AI integrations (claudecode, mcphub)
+- **30-** AI integrations (ai_helpers)
 - **40-** UI components (statusline, trouble)
 - **55-** LSP configuration
 - **65-** Debugging setup
@@ -104,20 +104,12 @@ Plugins are organized by numbered prefixes for loading order and functionality:
 - `<leader>b` - Buffers
 
 ### AI Integration
-**Primary AI Interface (Claude Code):**
-- `<leader>wc` - Toggle Claude (recommended)
-- `<leader>wf` - Focus Claude window
-- `<leader>wr` - Resume Claude session
-- `<leader>wC` - Continue Claude conversation
-- `<leader>wb` - Add current buffer to Claude
-- `<leader>ws` - Send selection to Claude (visual mode)
-- `<leader>wa` - Accept Claude diff
-- `<leader>wd` - Deny Claude diff
-
-**Global AI Shortcuts:**
-- `<C-,>` - Quick toggle Claude
-- `<C-.>` - Gemini terminal for quick queries
-- `Shift+Enter` - Continue Claude Code conversation in terminal
+- `<C-.>`, `<leader>.`, `<leader>wt` - Hide AI terminals, or pick a helper to open
+- `<C-S-.>` - Hide all AI terminals
+- `<leader>wh` - Enable, disable and reorder AI helpers
+- `<leader>wb` - Send current buffer to AI
+- `<leader>ws` - Send selection to AI (visual mode)
+- `Shift+Enter` - Newline without submit (terminal mode)
 
 ### Git Integration
 **vim-fugitive** (command-driven workflow):
@@ -154,20 +146,10 @@ Plugins are organized by numbered prefixes for loading order and functionality:
 
 ## AI Integration
 
-The configuration provides a multi-tiered AI development environment with specialized tools for different workflows:
-
-### AI Tool Roles
-- **`coder/claudecode.nvim`** (Primary) - Main AI chat interface for context-aware questions, code explanations, and suggestions as diffs. Access via `<leader>w` keybindings.
-- **Gemini Pro** (Quick Access) - Terminal-based tool for quick queries. Activated with `<C-.>`.
-- **MCPHub** (Integration) - Model Context Protocol server integrations.
+CLI agents (Claude Code, Codex, OpenCode, Cursor, Droid, Antigravity) run in terminal splits managed by `lua/config/ai_helpers.lua`. Pick one with `<C-.>`; add new ones to `M.helpers`.
 
 ### Configuration
 AI settings are managed in `mcpservers.json` for Model Context Protocol integrations.
-
-### Workflow Recommendations
-1. Use **Claude Code** (`<leader>wc`) for code discussions, refactoring, and explanations
-2. Use **Gemini** (`<C-.>`) for quick queries without context switching
-3. Check **Claude Code status** with `:ClaudeCodeStatus` if needed
 
 ## Language Support
 

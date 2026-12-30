@@ -114,12 +114,7 @@ local function terminal_label(bufnr)
 
     local cmd = term_command(bufnr)
     local ok, ai = pcall(require, "config.ai_helpers")
-    local owner = ok and ai.agent_for_buf(bufnr) or nil
-
-    if owner == "claude" and (not cmd or cmd == "") then
-        cmd = "claude"
-    end
-
+    local owner = ok and ai.get_helper_from_buffer(bufnr) or nil
     local is_ai = owner ~= nil or (ok and cmd ~= nil and ai.ai_commands()[cmd] == true)
 
     cmd = cmd or "term"

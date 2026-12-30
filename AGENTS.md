@@ -22,7 +22,7 @@ lua/config/                 # Core configuration
 lua/plugins/               # Plugin configurations by prefix:
 ├── 10-*.lua              # Core (theme, snacks)
 ├── 20-*.lua              # Dev tools (treesitter, which-key)
-├── 30-*.lua              # AI integrations (claudecode)
+├── 30-*.lua              # AI integrations (ai_helpers)
 ├── 40-*.lua              # UI components (statusline, trouble, window-focus)
 ├── 55-*.lua              # LSP configuration
 ├── 65-*.lua              # Debugging setup
@@ -104,7 +104,7 @@ selene .
 2. **Define projects**: Add entries to `projects.yaml`
 
 ### AI Providers Available
-- **Claude Code**: Via claudecode.nvim
+- **Claude Code** and other CLI agents: Via `lua/config/ai_helpers.lua`
 
 ## 📋 Language Support
 

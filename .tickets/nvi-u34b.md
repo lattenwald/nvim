@@ -1,6 +1,6 @@
 ---
 id: nvi-u34b
-status: in_progress
+status: closed
 deps: []
 links: []
 created: 2026-09-23T10:13:11Z
@@ -47,11 +47,11 @@ Done:
 
 Lost during the trial: `<C-,>`/`<leader>,` direct Claude toggles, `--resume`/`--continue` keys (helpers can't take per-call args), `ClaudeCodeTreeAdd` from file trees, `:ClaudeAccount` (replaced by picking the helper).
 
-After the trial, remove:
-- the claudecode.nvim spec (30-ai.lua) and its lazy-lock entry;
+Trial over (2026-12-30), removed in 53b19c7:
+- the claudecode.nvim spec (30-ai.lua); the installed plugin and its (gitignored) lazy-lock entry go with `:Lazy clean`;
 - claudecode-only code in ai_helpers.lua: `sub`, `apply_sub`, `run_claude`, `claude_select_account`, `claude_toggle`, `kill_claude_terminal`, `route_send`, `smart_send_*`, `cc_bufnr`/`is_claudecode_visible`, and the "claude" case in `hide_agent_terminals`/`agent_for_buf`;
 - opencode's `OPENCODE_EDITOR_SSE_PORT = "1"` workaround, which only exists to dodge claudecode's lock files.
-Keep `M.claude_has_personal_config` (used by 30-agentic.lua on `archive/acp`).
+Kept `M.claude_has_personal_config` (used by 30-agentic.lua on `archive/acp`).
 
 ## Acceptance Criteria
 
